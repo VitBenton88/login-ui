@@ -6,6 +6,7 @@ import { isValidEmail } from '../../util/validation'
 export default function UserForm() {
   const { updateEmail, userId, user } = useSession()
   const [newEmail, setEmail] = useState('')
+  const [currentPassword, setCurrentPassword] = useState('')
 
   const { notify } = useNotification()
 
@@ -17,9 +18,12 @@ export default function UserForm() {
     }
 
     try {
-      await updateEmail(userId, newEmail)
+      await updateEmail(userId, newEmail, currentPassword)
+      setEmail('')
+      setCurrentPassword('')
       notify('✅ Email updated successfully')
     } catch (err) {
+      setCurrentPassword('')
       notify(`❌ Failed to update email: ${err.message}`)
     }
   }
@@ -36,7 +40,17 @@ export default function UserForm() {
           required
         />
       </label>
-      <button disabled={!newEmail} type='submit'>Update Email</button>
+      <label>
+        Current password:
+        <input
+          type='password'
+          value={currentPassword}
+          autoComplete='current-password'
+          onChange={e => setCurrentPassword(e.target.value)}
+          required
+        />
+      </label>
+      <button disabled={!newEmail || !currentPassword} type='submit'>Update Email</button>
     </form>
   )
 }

@@ -157,17 +157,38 @@ export function SessionProvider({ children }) {
     }
   }
 
-  const updateEmail = useCallback(async (id, email) => {
+  const updateEmail = useCallback(async (id, email, currentPassword) => {
+    setLoading(true)
+
     try {
-      setLoading(true)
-      await updateUserEmailbyId(id, email)
-    } catch (error) {
-      console.log(error);
-      throw new Error(error.cause || error.message)
+      try {
+        await updateUserEmailbyId(id, email, currentPassword)
+      } catch (error) {
+        console.error(error)
+        throw new Error(error.cause || error.message)
+      }
+
+      // A successful email change revokes every token this account holds,
+      // so sign straight back in with the new email (the password the user
+      // just confirmed) for a fresh pair. fetchSession() then reloads the
+      // profile so the new email shows up. Sibling tabs adopt the new token
+      // instead of finding theirs revoked and ending the session.
+      try {
+        const { accessToken } = await userLogin(email, currentPassword)
+        channelRef.current?.postMessage({ type: 'token-refreshed', accessToken })
+        await fetchSession()
+      } catch (error) {
+        console.error(error)
+        localStorage.removeItem('accessToken')
+        userDispatch({ type: 'CLEAR_USER' })
+        setIsLoggedIn(false)
+        channelRef.current?.postMessage({ type: 'session-ended' })
+        throw new Error('Your email was updated, but signing you back in failed. Please log in with your new email.')
+      }
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [fetchSession])
 
   const logout = useCallback(async () => {
     try {

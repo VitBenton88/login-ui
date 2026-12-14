@@ -129,14 +129,16 @@ export async function getAllUsers({ limit, offset } = {}, signal) {
   return jsonResponse;
 }
 
-export async function updateUserEmailbyId(id, email) {
+// simple-auth requires the account's current password to change its own
+// email, and revokes every existing token for the account on success.
+export async function updateUserEmailbyId(id, email, currentPassword) {
   const response = await fetch(`${API_BASE_URL}/users/update/${id}`, {
     method: 'PUT',
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${localStorage.getItem('accessToken')}`
     },
-    body: JSON.stringify({ email })
+    body: JSON.stringify({ email, currentPassword })
   })
 
   if (!response.ok) {

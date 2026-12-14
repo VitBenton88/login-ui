@@ -37,7 +37,9 @@ h1 {
 
 button {
   border-radius: 8px;
-  border: 1px solid transparent;
+  /* #767676 keeps a 3:1 boundary against both the dark (#242424) and light
+     (#fff) page backgrounds; the fill alone is ~1.1:1 in both themes. */
+  border: 1px solid #767676;
   padding: 0.6em 1.2em;
   font-size: 1em;
   font-weight: 500;
@@ -49,9 +51,39 @@ button {
 button:hover {
   border-color: #646cff;
 }
-button:focus,
-button:focus-visible {
-  outline: 4px auto -webkit-focus-ring-color;
+
+/* One explicit ring for every focusable element, keyboard focus only.
+   #646cff is >= 3:1 against both page backgrounds. */
+:focus-visible {
+  outline: 2px solid #646cff;
+  outline-offset: 2px;
+}
+
+/* Keep focused elements clear of the fixed bottom-right toast. */
+html {
+  scroll-padding-bottom: 5rem;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 @media (prefers-color-scheme: light) {

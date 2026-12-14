@@ -9,9 +9,9 @@ export default function UserProfile() {
 
   return (
     <>
-      <button onClick={handleClick} type='button'>{showUpdateForm ? 'Cancel' : 'Update Info'}</button>
+      <button onClick={handleClick} type='button' aria-expanded={showUpdateForm}>{showUpdateForm ? 'Cancel' : 'Update Info'}</button>
       {showUpdateForm ? (
-        <UserForm />
+        <UserForm onSuccess={() => setShowUpdateForm(false)} />
       ) : (
         <SessionUserTable />
       )}

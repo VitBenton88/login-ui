@@ -1,97 +1,66 @@
-import { useCallback, useEffect, useState } from "react"
+import { useRef } from 'react'
 import Loader from '../Loader'
-import { useNotification } from '../../contexts/NotificationContext'
+import LoadMoreButton from './LoadMoreButton'
+import TableRegion from './TableRegion'
+import usePaginatedList from '../../hooks/usePaginatedList'
 import { getAllLogs } from '../../api'
 
-const PAGE_SIZE = 50
-
 export default function LogsTable() {
-  const { notify } = useNotification()
-
-  const [logs, setLogs] = useState([]);
-  const [total, setTotal] = useState(0);
-  const [offset, setOffset] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const fetchLogs = async () => {
-      try {
-        const { data, total: fetchedTotal } = await getAllLogs({ limit: PAGE_SIZE, offset: 0 }, controller.signal);
-        setLogs(data);
-        setTotal(fetchedTotal);
-        setOffset(data.length);
-      } catch (err) {
-        notify(err.cause?.status === 403 ? 'You no longer have permission to view logs.' : err.message, 'error')
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    fetchLogs()
-
-    return () => controller.abort();
-  }, [])
-
-  const loadMore = useCallback(() => {
-    const controller = new AbortController();
-    const fetchMore = async () => {
-      setLoadingMore(true)
-      try {
-        const { data, total: fetchedTotal } = await getAllLogs({ limit: PAGE_SIZE, offset }, controller.signal);
-        setLogs(prev => [...prev, ...data]);
-        setTotal(fetchedTotal);
-        setOffset(prev => prev + data.length);
-      } catch (err) {
-        notify(err.cause?.status === 403 ? 'You no longer have permission to view logs.' : err.message, 'error')
-      } finally {
-        setLoadingMore(false);
-      }
-    }
-
-    fetchMore()
-
-    return () => controller.abort();
-  }, [offset])
+  const regionRef = useRef(null)
+  const {
+    items: logs,
+    remaining,
+    loading,
+    loadingMore,
+    error,
+    loadMore
+  } = usePaginatedList(getAllLogs, 'You no longer have permission to view logs.')
 
   if (loading) return <Loader />
+  if (error) return <p>{error}</p>
   if (!logs.length) return <p>No logs found.</p>
 
   return (
     <>
-      <table>
-        <thead>
-          <tr>
-            <th>Email</th>
-            <th>Success</th>
-            <th>Message</th>
-            <th>Timestamp</th>
-          </tr>
-        </thead>
-        <tbody>
-          {logs.map(log => (
-            <tr key={log.id}>
-              <td>
-                {log.email}
-              </td>
-              <td>
-                {log.success ? '✅' : '❌'}
-              </td>
-              <td>
-                {log.message}
-              </td>
-              <td>
-                {log.timestamp}
-              </td>
+      <TableRegion label="Logs" ref={regionRef}>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Email</th>
+              <th scope="col">Success</th>
+              <th scope="col">Message</th>
+              <th scope="col">Timestamp</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-      {offset < total && (
-        <button type="button" onClick={loadMore} disabled={loadingMore}>
-          {loadingMore ? 'Loading…' : `Load more (${total - offset} remaining)`}
-        </button>
+          </thead>
+          <tbody>
+            {logs.map(log => (
+              <tr key={log.id}>
+                <td>
+                  {log.email}
+                </td>
+                <td>
+                  <span role="img" aria-label={log.success ? 'Succeeded' : 'Failed'}>
+                    {log.success ? '✅' : '❌'}
+                  </span>
+                </td>
+                <td>
+                  {log.message}
+                </td>
+                <td>
+                  {log.timestamp}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </TableRegion>
+      {remaining > 0 && (
+        <LoadMoreButton
+          remaining={remaining}
+          loadingMore={loadingMore}
+          onLoadMore={loadMore}
+          returnFocusRef={regionRef}
+        />
       )}
     </>
   );

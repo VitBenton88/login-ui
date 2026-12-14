@@ -5,9 +5,9 @@ export default function UserNav() {
   const { logout } = useSession()
   const { notify } = useNotification()
 
-  const handleClick = e => {
+  const handleClick = async () => {
     try {
-      logout()
+      await logout()
       notify('Successfully logged out!', 'success')
     } catch (error) {
       notify(error.message, 'error')
@@ -15,17 +15,10 @@ export default function UserNav() {
   }
 
   return (
-    <header>
-      <nav role="tablist" aria-label="User menu">
-        <button
-          role="tab"
-          aria-selected={true}
-          tabIndex="0"
-          onClick={handleClick}
-        >
-          Logout
-        </button>
-      </nav>
-    </header>
+    <nav aria-label="User menu">
+      <button type="button" onClick={handleClick}>
+        Logout
+      </button>
+    </nav>
   );
 }

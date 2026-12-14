@@ -1,14 +1,14 @@
 import { useSession } from '../../contexts/SessionContext'
 
-export default function LogsTable() {
+export default function SessionUserTable() {
   const { user } = useSession()
 
   return (
-    <table>
+    <table aria-label="Your account">
       <thead>
         <tr>
-          <th>Email</th>
-          <th>Created</th>
+          <th scope="col">Email</th>
+          <th scope="col">Created</th>
         </tr>
       </thead>
       <tbody>

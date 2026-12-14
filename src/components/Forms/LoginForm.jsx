@@ -43,13 +43,13 @@ export default function LoginForm() {
         <div>
           <label htmlFor="email">Email:</label>
           <br />
-          <input type="text" id="email" ref={emailRef} />
+          <input type="email" id="email" ref={emailRef} autoComplete="username" required />
         </div>
 
         <div>
           <label htmlFor="password">Password:</label>
           <br />
-          <input type="password" id="password" ref={passwordRef} />
+          <input type="password" id="password" ref={passwordRef} autoComplete="current-password" required />
         </div>
 
         <br />

@@ -48,13 +48,23 @@ export default function RegisterForm() {
         <div>
           <label htmlFor="email">Email:</label>
           <br />
-          <input type="text" id="email" ref={emailRef} />
+          <input type="email" id="email" ref={emailRef} autoComplete="email" maxLength={254} required />
         </div>
 
         <div>
           <label htmlFor="password">Password:</label>
           <br />
-          <input type="password" id="password" ref={passwordRef} />
+          <input
+            type="password"
+            id="password"
+            ref={passwordRef}
+            autoComplete="new-password"
+            // simple-auth's limits; checking here gives a specific message
+            // instead of the generic 400 copy.
+            minLength={8}
+            maxLength={128}
+            required
+          />
         </div>
 
         <br />

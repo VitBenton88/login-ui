@@ -15,17 +15,10 @@ export default function UserNav() {
   }
 
   return (
-    <header>
-      <nav role="tablist" aria-label="User menu">
-        <button
-          role="tab"
-          aria-selected={true}
-          tabIndex="0"
-          onClick={handleClick}
-        >
-          Logout
-        </button>
-      </nav>
-    </header>
+    <nav aria-label="User menu">
+      <button type="button" onClick={handleClick}>
+        Logout
+      </button>
+    </nav>
   );
 }

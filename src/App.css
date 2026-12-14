@@ -1,4 +1,8 @@
 #root {
+  /* #root is a flex item of body, so by default it can't shrink below its
+     content: a wide table stretched the whole page past the viewport on
+     phones. With min-width: 0 it fits the screen and the table scrolls. */
+  min-width: 0;
   max-width: 1280px;
   margin: 0 auto;
   padding: 2rem;
@@ -8,7 +12,8 @@
 .loader {
   width: 48px;
   height: 48px;
-  border: 5px solid #FFF;
+  /* currentColor, not #FFF: a white ring vanished on the light theme. */
+  border: 5px solid currentColor;
   border-bottom-color: #7c837e;
   border-radius: 50%;
   display: inline-block;
@@ -26,7 +31,7 @@ nav button {
   transition: transform .3s ease;
 }
 
-nav button:disabled {
+nav button[aria-pressed="true"] {
   pointer-events: none;
   transform: scale(1);
 }
@@ -53,6 +58,9 @@ nav button:hover {
   margin-right: 1em;
 }
 
+/* The icons are decorative (the message says it all); the "/ ''" alt text
+   keeps screen readers from reading them out. Browsers without alt-text
+   support ignore the second declaration and keep the first. */
 /* Success */
 .notification.success {
   border-color: #2ecc71;
@@ -60,6 +68,7 @@ nav button:hover {
 
 .notification.success p:before {
   content: '✅';
+  content: '✅' / '';
 }
 
 /* Error */
@@ -69,6 +78,7 @@ nav button:hover {
 
 .notification.error p:before {
   content: '❌';
+  content: '❌' / '';
 }
 
 /* Warning */
@@ -78,6 +88,7 @@ nav button:hover {
 
 .notification.warning p:before {
   content: '⚠️';
+  content: '⚠️' / '';
 }
 
 /* Informational */
@@ -87,6 +98,11 @@ nav button:hover {
 
 .notification.info p:before {
   content: 'ℹ️';
+  content: 'ℹ️' / '';
+}
+
+.table-region {
+  overflow-x: auto;
 }
 
 @keyframes pulse-animation {

@@ -43,6 +43,11 @@ export default function UserForm({ onSuccess }) {
         <input
           type='email'
           value={newEmail}
+          autoComplete='email'
+          maxLength={254}
+          // Opened by the "Update Info" button: put the user where they
+          // meant to go.
+          autoFocus
           placeholder={user.email}
           onChange={e => setEmail(e.target.value)}
           required

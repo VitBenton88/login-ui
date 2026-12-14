@@ -1,5 +1,7 @@
 import { useRef, useState } from "react"
 import Loader from '../Loader'
+import LoadMoreButton from './LoadMoreButton'
+import TableRegion from './TableRegion'
 import usePaginatedList from '../../hooks/usePaginatedList'
 import { useSession } from '../../contexts/SessionContext'
 import { useNotification } from '../../contexts/NotificationContext'
@@ -8,6 +10,7 @@ import { deleteUserById, getAllUsers } from '../../api'
 export default function UsersTable() {
   const { userId } = useSession()
   const { notify } = useNotification()
+  const regionRef = useRef(null)
   const {
     items: users,
     remaining,
@@ -32,6 +35,8 @@ export default function UsersTable() {
     try {
       await deleteUserById(id);
       removeItem(id)
+      // The focused Delete button is about to disappear with its row.
+      regionRef.current?.focus()
       notify('Successfully deleted user.', 'success')
     } catch (err) {
       console.error(err)
@@ -51,35 +56,42 @@ export default function UsersTable() {
 
   return (
     <>
-      <table>
-        <thead>
-          <tr>
-            <th>Email</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {users.map(user => (
-            <tr key={user.id}>
-              <td>
-                {user.email}
-              </td>
-              <td>
-                <button
-                  disabled={userId === user.id || deletingIds.has(user.id)}
-                  onClick={() => handleDelete(user.id)}
-                >
-                  Delete
-                </button>
-              </td>
+      <TableRegion label="Users" ref={regionRef}>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Email</th>
+              <th scope="col">Actions</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {users.map(user => (
+              <tr key={user.id}>
+                <td>
+                  {user.email}
+                </td>
+                <td>
+                  <button
+                    type="button"
+                    aria-label={`Delete ${user.email}`}
+                    disabled={userId === user.id || deletingIds.has(user.id)}
+                    onClick={() => handleDelete(user.id)}
+                  >
+                    Delete
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </TableRegion>
       {remaining > 0 && (
-        <button type="button" onClick={loadMore} disabled={loadingMore}>
-          {loadingMore ? 'Loading…' : `Load more (${remaining} remaining)`}
-        </button>
+        <LoadMoreButton
+          remaining={remaining}
+          loadingMore={loadingMore}
+          onLoadMore={loadMore}
+          returnFocusRef={regionRef}
+        />
       )}
     </>
   );

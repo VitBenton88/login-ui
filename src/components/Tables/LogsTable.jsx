@@ -23,6 +23,7 @@ export default function LogsTable() {
         setTotal(fetchedTotal);
         setOffset(data.length);
       } catch (err) {
+        if (err.cause?.sessionExpired) return
         notify(err.cause?.status === 403 ? 'You no longer have permission to view logs.' : err.message, 'error')
       } finally {
         setLoading(false);
@@ -44,6 +45,7 @@ export default function LogsTable() {
         setTotal(fetchedTotal);
         setOffset(prev => prev + data.length);
       } catch (err) {
+        if (err.cause?.sessionExpired) return
         notify(err.cause?.status === 403 ? 'You no longer have permission to view logs.' : err.message, 'error')
       } finally {
         setLoadingMore(false);

@@ -1,5 +1,15 @@
 import { createContext, useReducer, useContext, useEffect, useState, useCallback, useRef } from 'react'
-import { getRefreshToken, getSessionUserInfo, updateUserEmailbyId, userLogin, userLogout } from '../api'
+import {
+  clearStoredToken,
+  getSessionUserInfo,
+  getStoredToken,
+  isSessionDeadError,
+  refreshAccessToken,
+  setSessionExpiredHandler,
+  updateUserEmailbyId,
+  userLogin,
+  userLogout
+} from '../api'
 import { useNotification } from './NotificationContext'
 
 const SessionContext = createContext()
@@ -33,24 +43,19 @@ export function SessionProvider({ children }) {
   const { notify } = useNotification()
   const channelRef = useRef(null)
 
-  useEffect(() => {
-    if (typeof BroadcastChannel === 'undefined') return
-
-    const channel = new BroadcastChannel('session')
-    channelRef.current = channel
-
-    channel.onmessage = event => {
-      if (event.data?.type === 'token-refreshed') {
-        localStorage.setItem('accessToken', event.data.accessToken)
-      } else if (event.data?.type === 'session-ended') {
-        localStorage.removeItem('accessToken')
-        setIsLoggedIn(false)
-        userDispatch({ type: 'CLEAR_USER' })
-      }
-    }
-
-    return () => channel.close()
+  // Local sign-out only: no network, no broadcast. Callers decide whether
+  // sibling tabs need telling.
+  const clearSession = useCallback(() => {
+    clearStoredToken()
+    setUserId(null)
+    userDispatch({ type: 'CLEAR_USER' })
+    setIsLoggedIn(false)
   }, [])
+
+  const endSessionEverywhere = useCallback(() => {
+    clearSession()
+    channelRef.current?.postMessage({ type: 'session-ended' })
+  }, [clearSession])
 
   // Resolves true only once /auth/me has actually confirmed a session —
   // never throws, so callers always get a definitive answer instead of a
@@ -61,14 +66,12 @@ export function SessionProvider({ children }) {
   // interfering with each other's.
   const fetchSession = useCallback(async (isRetry = false) => {
     // A stored accessToken can only have gotten there via a prior
-    // successful login (this tab or a sibling tab, via the
-    // BroadcastChannel `token-refreshed` message) — so its presence
-    // before this call chain touches anything is real evidence this
-    // browser believed it had a session, and unlike an in-memory ref,
-    // that evidence survives a reload. Only the top-level (non-retry)
-    // call's snapshot matters — the recursive retry call must not
-    // re-read localStorage after the refresh above just updated it.
-    const storedTokenAtStart = isRetry ? null : localStorage.getItem('accessToken')
+    // successful login or refresh (this tab or a sibling — localStorage is
+    // shared) — so its presence before this call chain touches anything is
+    // real evidence this browser believed it had a session, and unlike an
+    // in-memory ref, that evidence survives a reload. Only the top-level
+    // (non-retry) call's snapshot matters.
+    const storedTokenAtStart = isRetry ? null : getStoredToken()
     const hadStoredSession = !isRetry && !!storedTokenAtStart
 
     try {
@@ -80,44 +83,31 @@ export function SessionProvider({ children }) {
     } catch (error) {
       if (error.cause?.status === 401 && !isRetry) {
         try {
-          const { accessToken } = await getRefreshToken();
-          localStorage.setItem('accessToken', accessToken);
-          // Other tabs can reuse this token instead of racing their own
-          // refresh against the same (now-rotated) cookie.
-          channelRef.current?.postMessage({ type: 'token-refreshed', accessToken })
+          // Serialised across tabs (see refreshAccessToken): if a sibling
+          // already refreshed, this adopts its token instead of replaying
+          // our stale cookie and tripping simple-auth's reuse detection.
+          await refreshAccessToken(storedTokenAtStart)
           return await fetchSession(true)
         } catch (refreshError) {
-          // A sibling tab may have refreshed successfully — and rotated
-          // the shared refresh token underneath us — while our own
-          // request was in flight. token_version is per-user, not
-          // per-tab, so that's a live, valid session, not a dead one:
-          // adopt the token the sibling broadcast instead of declaring
-          // ourselves logged out, which would also broadcast
-          // session-ended and silently sign the sibling back out too.
-          if (localStorage.getItem('accessToken') !== storedTokenAtStart) {
-            return await fetchSession(true)
-          }
-
           if (refreshError.cause?.status === 429) {
             notify('Too many attempts. Please wait a moment and try again.', 'error')
+          } else if (!isSessionDeadError(refreshError)) {
+            // Network failure or server error: the session may well be
+            // fine. Keep the token so a reload can pick it back up, and
+            // don't tell other tabs anything.
+            notify('Could not reach the server to restore your session. Please try again.', 'error')
           } else {
             if (hadStoredSession) {
               // Distinct from the silent first-visit case below: this
               // browser had a stored token — i.e. was genuinely logged in
-              // — and the refresh got rejected, most likely because
-              // another tab/device refreshed first and rotated the token
-              // this one was holding.
+              // — and the refresh got rejected.
               notify('Your session ended (perhaps you signed in elsewhere). Please log in again.', 'error')
-              channelRef.current?.postMessage({ type: 'session-ended' })
+              endSessionEverywhere()
+            } else {
+              // No stored token at all means this was never a real session
+              // to begin with (e.g. first visit) — no toast, straight to login.
+              clearSession()
             }
-            // No stored token at all means this was never a real session
-            // to begin with (e.g. first visit) — no toast, straight to login.
-
-            // The stored token is genuinely dead either way (expired,
-            // revoked, or never existed) — clear it so a later reload
-            // doesn't treat it as evidence of a session that no longer
-            // exists and re-fire this same toast forever.
-            localStorage.removeItem('accessToken')
           }
 
           setIsLoggedIn(false)
@@ -134,11 +124,39 @@ export function SessionProvider({ children }) {
     } finally {
       setLoading(false)
     }
-  }, [notify])
+  }, [notify, clearSession, endSessionEverywhere])
 
   useEffect(() => {
-    fetchSession().catch(error => notify(error.message, 'error'))
-  }, [])
+    if (typeof BroadcastChannel === 'undefined') return
+
+    const channel = new BroadcastChannel('session')
+    channelRef.current = channel
+
+    channel.onmessage = event => {
+      if (event.data?.type === 'session-ended') {
+        clearSession()
+      } else if (event.data?.type === 'signed-in') {
+        // A sibling tab signed in (or re-signed in after an email change);
+        // the token it stored is already in shared localStorage.
+        fetchSession()
+      }
+    }
+
+    return () => channel.close()
+  }, [clearSession, fetchSession])
+
+  // Any authenticated request whose refresh gets rejected ends up here.
+  useEffect(() => {
+    setSessionExpiredHandler(() => {
+      notify('Your session has ended. Please log in again.', 'error')
+      endSessionEverywhere()
+    })
+    return () => setSessionExpiredHandler(null)
+  }, [notify, endSessionEverywhere])
+
+  useEffect(() => {
+    fetchSession()
+  }, [fetchSession])
 
   const login = async (email, password) => {
     try {
@@ -149,6 +167,8 @@ export function SessionProvider({ children }) {
       if (!succeeded) {
         throw new Error('Logged in, but failed to load your session. Please try again.')
       }
+
+      channelRef.current?.postMessage({ type: 'signed-in' })
     } catch (error) {
       console.error(error)
       throw new Error(error.cause || error.message)
@@ -165,44 +185,46 @@ export function SessionProvider({ children }) {
         await updateUserEmailbyId(id, email, currentPassword)
       } catch (error) {
         console.error(error)
-        throw new Error(error.cause || error.message)
+        // Curated copy (a string cause) when the API has it, otherwise the
+        // error's own message (network failure, session expired, ...).
+        throw new Error(typeof error.cause === 'string' ? error.cause : error.message)
       }
 
       // A successful email change revokes every token this account holds,
       // so sign straight back in with the new email (the password the user
       // just confirmed) for a fresh pair. fetchSession() then reloads the
-      // profile so the new email shows up. Sibling tabs adopt the new token
-      // instead of finding theirs revoked and ending the session.
+      // profile so the new email shows up, and sibling tabs are told to do
+      // the same with the new token.
       try {
-        const { accessToken } = await userLogin(email, currentPassword)
-        channelRef.current?.postMessage({ type: 'token-refreshed', accessToken })
+        await userLogin(email, currentPassword)
         await fetchSession()
+        channelRef.current?.postMessage({ type: 'signed-in' })
       } catch (error) {
         console.error(error)
-        localStorage.removeItem('accessToken')
-        userDispatch({ type: 'CLEAR_USER' })
-        setIsLoggedIn(false)
-        channelRef.current?.postMessage({ type: 'session-ended' })
+        endSessionEverywhere()
         throw new Error('Your email was updated, but signing you back in failed. Please log in with your new email.')
       }
     } finally {
       setLoading(false)
     }
-  }, [fetchSession])
+  }, [fetchSession, endSessionEverywhere])
 
+  // The local sign-out always happens, even if the server call fails
+  // (offline, 5xx): a user who asks to log out must end up logged out
+  // here. The error is still rethrown so the caller can say the server
+  // side may not have been revoked.
   const logout = useCallback(async () => {
     try {
       setLoading(true)
       await userLogout()
-      localStorage.removeItem('accessToken')
-      userDispatch({ type: 'CLEAR_USER' })
-      setIsLoggedIn(false)
     } catch (error) {
-      throw new Error(error.message)
+      console.error(error)
+      throw new Error('Signed out of this browser, but the server could not be reached to end the session.')
     } finally {
+      endSessionEverywhere()
       setLoading(false)
     }
-  }, [])
+  }, [endSessionEverywhere])
 
   return (
     <SessionContext.Provider value={{ isLoggedIn, logout, loading, login, userId, updateEmail, user }}>

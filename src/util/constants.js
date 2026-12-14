@@ -13,8 +13,6 @@ export const loginErrors = {
   400: 'Invalid login request. Please check your input.',
   401: 'Incorrect email or password.',
   403: 'Your account is not authorized to log in.',
-  404: 'Account not found. Please register first.',
-  409: 'This account is already logged in elsewhere.',
   429: 'Too many login attempts. Please try again later.',
   default: 'An unexpected error occurred during login. Please try again.',
 }

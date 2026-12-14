@@ -5,9 +5,9 @@ export default function UserNav() {
   const { logout } = useSession()
   const { notify } = useNotification()
 
-  const handleClick = e => {
+  const handleClick = async () => {
     try {
-      logout()
+      await logout()
       notify('Successfully logged out!', 'success')
     } catch (error) {
       notify(error.message, 'error')

@@ -28,7 +28,8 @@ export default function UsersTable() {
         notify('Successfully deleted user.', 'success')
       } catch (err) {
         console.error(err)
-        notify(err.cause || err.message, 'error')
+        if (err.cause?.sessionExpired) return
+        notify(err.message, 'error')
       }
     }
 
@@ -46,6 +47,7 @@ export default function UsersTable() {
         setTotal(fetchedTotal);
         setOffset(data.length);
       } catch (err) {
+        if (err.cause?.sessionExpired) return
         notify(err.cause?.status === 403 ? 'You no longer have permission to view users.' : err.message, 'error')
       } finally {
         setLoading(false);
@@ -67,6 +69,7 @@ export default function UsersTable() {
         setTotal(fetchedTotal);
         setOffset(prev => prev + data.length);
       } catch (err) {
+        if (err.cause?.sessionExpired) return
         notify(err.cause?.status === 403 ? 'You no longer have permission to view users.' : err.message, 'error')
       } finally {
         setLoadingMore(false);

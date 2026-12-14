@@ -11,7 +11,7 @@ export default function UserProfile() {
     <>
       <button onClick={handleClick} type='button'>{showUpdateForm ? 'Cancel' : 'Update Info'}</button>
       {showUpdateForm ? (
-        <UserForm />
+        <UserForm onSuccess={() => setShowUpdateForm(false)} />
       ) : (
         <SessionUserTable />
       )}

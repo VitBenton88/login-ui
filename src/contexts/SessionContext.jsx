@@ -1,4 +1,4 @@
-import { createContext, useReducer, useContext, useEffect, useState, useCallback, useRef } from 'react'
+import { createContext, useReducer, useContext, useEffect, useState, useCallback, useMemo, useRef } from 'react'
 import {
   clearStoredToken,
   getSessionUserInfo,
@@ -37,6 +37,9 @@ const initialUserState = {
 
 export function SessionProvider({ children }) {
   const [isLoggedIn, setIsLoggedIn] = useState(false)
+  // True only while the initial session check runs. Form submissions track
+  // their own pending state: toggling this would swap the whole app for
+  // the loader and unmount the form mid-submit, losing what was typed.
   const [loading, setLoading] = useState(true)
   const [userId, setUserId] = useState(null)
   const [user, userDispatch] = useReducer(userReducer, initialUserState)
@@ -158,9 +161,8 @@ export function SessionProvider({ children }) {
     fetchSession()
   }, [fetchSession])
 
-  const login = async (email, password) => {
+  const login = useCallback(async (email, password) => {
     try {
-      setLoading(true)
       await userLogin(email, password)
       const succeeded = await fetchSession()
 
@@ -172,40 +174,32 @@ export function SessionProvider({ children }) {
     } catch (error) {
       console.error(error)
       throw new Error(error.cause || error.message)
-    } finally {
-      setLoading(false)
     }
-  }
+  }, [fetchSession])
 
   const updateEmail = useCallback(async (id, email, currentPassword) => {
-    setLoading(true)
-
     try {
-      try {
-        await updateUserEmailbyId(id, email, currentPassword)
-      } catch (error) {
-        console.error(error)
-        // Curated copy (a string cause) when the API has it, otherwise the
-        // error's own message (network failure, session expired, ...).
-        throw new Error(typeof error.cause === 'string' ? error.cause : error.message)
-      }
+      await updateUserEmailbyId(id, email, currentPassword)
+    } catch (error) {
+      console.error(error)
+      // Curated copy (a string cause) when the API has it, otherwise the
+      // error's own message (network failure, session expired, ...).
+      throw new Error(typeof error.cause === 'string' ? error.cause : error.message)
+    }
 
-      // A successful email change revokes every token this account holds,
-      // so sign straight back in with the new email (the password the user
-      // just confirmed) for a fresh pair. fetchSession() then reloads the
-      // profile so the new email shows up, and sibling tabs are told to do
-      // the same with the new token.
-      try {
-        await userLogin(email, currentPassword)
-        await fetchSession()
-        channelRef.current?.postMessage({ type: 'signed-in' })
-      } catch (error) {
-        console.error(error)
-        endSessionEverywhere()
-        throw new Error('Your email was updated, but signing you back in failed. Please log in with your new email.')
-      }
-    } finally {
-      setLoading(false)
+    // A successful email change revokes every token this account holds,
+    // so sign straight back in with the new email (the password the user
+    // just confirmed) for a fresh pair. fetchSession() then reloads the
+    // profile so the new email shows up, and sibling tabs are told to do
+    // the same with the new token.
+    try {
+      await userLogin(email, currentPassword)
+      await fetchSession()
+      channelRef.current?.postMessage({ type: 'signed-in' })
+    } catch (error) {
+      console.error(error)
+      endSessionEverywhere()
+      throw new Error('Your email was updated, but signing you back in failed. Please log in with your new email.')
     }
   }, [fetchSession, endSessionEverywhere])
 
@@ -215,24 +209,28 @@ export function SessionProvider({ children }) {
   // side may not have been revoked.
   const logout = useCallback(async () => {
     try {
-      setLoading(true)
       await userLogout()
     } catch (error) {
       console.error(error)
       throw new Error('Signed out of this browser, but the server could not be reached to end the session.')
     } finally {
       endSessionEverywhere()
-      setLoading(false)
     }
   }, [endSessionEverywhere])
 
+  const value = useMemo(
+    () => ({ isLoggedIn, logout, loading, login, userId, updateEmail, user }),
+    [isLoggedIn, logout, loading, login, userId, updateEmail, user]
+  )
+
   return (
-    <SessionContext.Provider value={{ isLoggedIn, logout, loading, login, userId, updateEmail, user }}>
+    <SessionContext.Provider value={value}>
       {children}
     </SessionContext.Provider>
   )
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useSession() {
   return useContext(SessionContext)
 }

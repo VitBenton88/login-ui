@@ -1,63 +1,19 @@
-import { useCallback, useEffect, useState } from "react"
 import Loader from '../Loader'
-import { useNotification } from '../../contexts/NotificationContext'
+import usePaginatedList from '../../hooks/usePaginatedList'
 import { getAllLogs } from '../../api'
 
-const PAGE_SIZE = 50
-
 export default function LogsTable() {
-  const { notify } = useNotification()
-
-  const [logs, setLogs] = useState([]);
-  const [total, setTotal] = useState(0);
-  const [offset, setOffset] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const fetchLogs = async () => {
-      try {
-        const { data, total: fetchedTotal } = await getAllLogs({ limit: PAGE_SIZE, offset: 0 }, controller.signal);
-        setLogs(data);
-        setTotal(fetchedTotal);
-        setOffset(data.length);
-      } catch (err) {
-        if (err.cause?.sessionExpired) return
-        notify(err.cause?.status === 403 ? 'You no longer have permission to view logs.' : err.message, 'error')
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    fetchLogs()
-
-    return () => controller.abort();
-  }, [])
-
-  const loadMore = useCallback(() => {
-    const controller = new AbortController();
-    const fetchMore = async () => {
-      setLoadingMore(true)
-      try {
-        const { data, total: fetchedTotal } = await getAllLogs({ limit: PAGE_SIZE, offset }, controller.signal);
-        setLogs(prev => [...prev, ...data]);
-        setTotal(fetchedTotal);
-        setOffset(prev => prev + data.length);
-      } catch (err) {
-        if (err.cause?.sessionExpired) return
-        notify(err.cause?.status === 403 ? 'You no longer have permission to view logs.' : err.message, 'error')
-      } finally {
-        setLoadingMore(false);
-      }
-    }
-
-    fetchMore()
-
-    return () => controller.abort();
-  }, [offset])
+  const {
+    items: logs,
+    remaining,
+    loading,
+    loadingMore,
+    error,
+    loadMore
+  } = usePaginatedList(getAllLogs, 'You no longer have permission to view logs.')
 
   if (loading) return <Loader />
+  if (error) return <p>{error}</p>
   if (!logs.length) return <p>No logs found.</p>
 
   return (
@@ -90,9 +46,9 @@ export default function LogsTable() {
           ))}
         </tbody>
       </table>
-      {offset < total && (
+      {remaining > 0 && (
         <button type="button" onClick={loadMore} disabled={loadingMore}>
-          {loadingMore ? 'Loading…' : `Load more (${total - offset} remaining)`}
+          {loadingMore ? 'Loading…' : `Load more (${remaining} remaining)`}
         </button>
       )}
     </>

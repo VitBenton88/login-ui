@@ -1,87 +1,53 @@
-import { useCallback, useEffect, useState } from "react"
+import { useRef, useState } from "react"
 import Loader from '../Loader'
+import usePaginatedList from '../../hooks/usePaginatedList'
 import { useSession } from '../../contexts/SessionContext'
 import { useNotification } from '../../contexts/NotificationContext'
 import { deleteUserById, getAllUsers } from '../../api'
 
-const PAGE_SIZE = 50
-
 export default function UsersTable() {
   const { userId } = useSession()
   const { notify } = useNotification()
+  const {
+    items: users,
+    remaining,
+    loading,
+    loadingMore,
+    error,
+    loadMore,
+    removeItem
+  } = usePaginatedList(getAllUsers, 'You no longer have permission to view users.')
 
-  const [users, setUsers] = useState([]);
-  const [total, setTotal] = useState(0);
-  const [offset, setOffset] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
+  // Ids with a delete in flight: their buttons are disabled, and the ref
+  // (which updates before that re-render does) drops a second click, so a
+  // double click can't send a second DELETE that would 404 and toast.
+  const [deletingIds, setDeletingIds] = useState(() => new Set())
+  const deletingRef = useRef(new Set())
 
-  const handleClick = useCallback(id => {
-    const controller = new AbortController();
-    const deleteUser = async (userId = id) => {
-      try {
-        await deleteUserById(userId, controller.signal);
+  const handleDelete = async id => {
+    if (deletingRef.current.has(id)) return
+    deletingRef.current.add(id)
+    setDeletingIds(prev => new Set(prev).add(id))
 
-        setUsers(prev => prev.filter(({ id }) => id !== userId))
-        setTotal(prev => prev - 1)
-        setOffset(prev => prev - 1)
-        notify('Successfully deleted user.', 'success')
-      } catch (err) {
-        console.error(err)
-        if (err.cause?.sessionExpired) return
-        notify(err.message, 'error')
-      }
+    try {
+      await deleteUserById(id);
+      removeItem(id)
+      notify('Successfully deleted user.', 'success')
+    } catch (err) {
+      console.error(err)
+      if (!err.cause?.sessionExpired) notify(err.message, 'error')
+    } finally {
+      deletingRef.current.delete(id)
+      setDeletingIds(prev => {
+        const next = new Set(prev)
+        next.delete(id)
+        return next
+      })
     }
-
-    deleteUser()
-
-    return () => controller.abort();
-  }, [users])
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const fetchUsers = async () => {
-      try {
-        const { data, total: fetchedTotal } = await getAllUsers({ limit: PAGE_SIZE, offset: 0 }, controller.signal);
-        setUsers(data);
-        setTotal(fetchedTotal);
-        setOffset(data.length);
-      } catch (err) {
-        if (err.cause?.sessionExpired) return
-        notify(err.cause?.status === 403 ? 'You no longer have permission to view users.' : err.message, 'error')
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    fetchUsers()
-
-    return () => controller.abort();
-  }, [])
-
-  const loadMore = useCallback(() => {
-    const controller = new AbortController();
-    const fetchMore = async () => {
-      setLoadingMore(true)
-      try {
-        const { data, total: fetchedTotal } = await getAllUsers({ limit: PAGE_SIZE, offset }, controller.signal);
-        setUsers(prev => [...prev, ...data]);
-        setTotal(fetchedTotal);
-        setOffset(prev => prev + data.length);
-      } catch (err) {
-        if (err.cause?.sessionExpired) return
-        notify(err.cause?.status === 403 ? 'You no longer have permission to view users.' : err.message, 'error')
-      } finally {
-        setLoadingMore(false);
-      }
-    }
-
-    fetchMore()
-
-    return () => controller.abort();
-  }, [offset])
+  }
 
   if (loading) return <Loader />
+  if (error) return <p>{error}</p>
 
   return (
     <>
@@ -100,8 +66,8 @@ export default function UsersTable() {
               </td>
               <td>
                 <button
-                  disabled={userId === user.id}
-                  onClick={() => handleClick(user.id)}
+                  disabled={userId === user.id || deletingIds.has(user.id)}
+                  onClick={() => handleDelete(user.id)}
                 >
                   Delete
                 </button>
@@ -110,9 +76,9 @@ export default function UsersTable() {
           ))}
         </tbody>
       </table>
-      {offset < total && (
+      {remaining > 0 && (
         <button type="button" onClick={loadMore} disabled={loadingMore}>
-          {loadingMore ? 'Loading…' : `Load more (${total - offset} remaining)`}
+          {loadingMore ? 'Loading…' : `Load more (${remaining} remaining)`}
         </button>
       )}
     </>

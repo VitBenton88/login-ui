@@ -1,12 +1,14 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useNotification } from '../../contexts/NotificationContext'
 import { useSession } from '../../contexts/SessionContext'
 import { isValidEmail } from '../../util/validation'
 
-export default function UserForm() {
+export default function UserForm({ onSuccess }) {
   const { updateEmail, userId, user } = useSession()
   const [newEmail, setEmail] = useState('')
   const [currentPassword, setCurrentPassword] = useState('')
+  const [pending, setPending] = useState(false)
+  const pendingRef = useRef(false)
 
   const { notify } = useNotification()
 
@@ -14,17 +16,23 @@ export default function UserForm() {
     e.preventDefault()
 
     if (!isValidEmail(newEmail)) {
-      return notify('Invalid email format.')
+      return notify('Invalid email format.', 'error')
     }
+
+    if (pendingRef.current) return
+    pendingRef.current = true
+    setPending(true)
 
     try {
       await updateEmail(userId, newEmail, currentPassword)
-      setEmail('')
-      setCurrentPassword('')
-      notify('✅ Email updated successfully')
+      notify('Email updated successfully.', 'success')
+      onSuccess?.()
     } catch (err) {
       setCurrentPassword('')
-      notify(`❌ Failed to update email: ${err.message}`)
+      notify(`Failed to update email: ${err.message}`, 'error')
+    } finally {
+      pendingRef.current = false
+      setPending(false)
     }
   }
 
@@ -50,7 +58,7 @@ export default function UserForm() {
           required
         />
       </label>
-      <button disabled={!newEmail || !currentPassword} type='submit'>Update Email</button>
+      <button disabled={pending || !newEmail || !currentPassword} type='submit'>Update Email</button>
     </form>
   )
 }

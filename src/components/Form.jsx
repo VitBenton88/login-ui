@@ -3,15 +3,13 @@ import RegisterForm from '../components/Forms/RegisterForm'
 import LoginForm from '../components/Forms/LoginForm'
 import { useFormContext } from '../contexts/FormContext'
 
-export default function Main() {
+export default function Form() {
   const { showLogin } = useFormContext()
-
-  const Form = showLogin ? <LoginForm /> : <RegisterForm />
 
   return (
     <>
       <FormNav />
-      {Form}
+      {showLogin ? <LoginForm /> : <RegisterForm />}
     </>
   )
 }

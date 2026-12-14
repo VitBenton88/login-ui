@@ -1,6 +1,6 @@
 import { useSession } from '../../contexts/SessionContext'
 
-export default function LogsTable() {
+export default function SessionUserTable() {
   const { user } = useSession()
 
   return (

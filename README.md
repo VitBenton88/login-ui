@@ -1,12 +1,33 @@
 # Login UI
 
-This template provides a minimal setup for functioning frontend for my [simple-auth](https://github.com/VitBenton88/simple-auth) backend.
+A React frontend for my [simple-auth](https://github.com/VitBenton88/simple-auth) backend: sign in, register, view and update your account, and (for admins) manage users and read the audit log.
+
+## Getting started
+
+Requires Node.js 22.12 or newer, and a running simple-auth instance (by default on `http://localhost:3000`).
+
+```sh
+npm install
+npm run dev
+```
+
+In development, Vite proxies `/auth`, `/users` and `/logs` to simple-auth (see [vite.config.js](vite.config.js)), so the app and API share an origin and the refresh cookie just works. Setting `VITE_API_URL` makes the app call that URL directly instead (the proxy targets it too, but goes unused), so the same CORS and parent-domain rules as production apply — see below.
+
+| Script | What it does |
+|---|---|
+| `npm run dev` | Start the dev server |
+| `npm run build` | Production build into `dist/` |
+| `npm run preview` | Serve the production build locally |
+| `npm run lint` | ESLint |
+| `npm test` | Unit tests (Vitest) |
+
+CI runs lint, tests and the build on every pull request and push to `main`.
 
 ## Configuration
 
 | Variable | Description | Default |
 |---|---|---|
-| `VITE_API_URL` | Base URL of the simple-auth API (no trailing slash), e.g. `https://api.example.com`. Leave unset for local dev or when this app is served from the same origin as simple-auth. | *(none — relative paths)* |
+| `VITE_API_URL` | Base URL of the simple-auth API (no trailing slash), e.g. `https://api.example.com`. Leave unset for local dev or when this app is served from the same origin as simple-auth. Read at **build time**: changing it means rebuilding. | *(none — relative paths)* |
 
 See [.env.example](.env.example).
 

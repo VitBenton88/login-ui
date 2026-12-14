@@ -22,3 +22,14 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Environment (VITE_API_URL etc.); .env.example is the documented template
+.env
+.env.*
+!.env.example
+
+# Test output
+coverage
+
+# Local agent tooling
+.superpowers/
